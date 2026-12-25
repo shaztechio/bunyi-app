@@ -156,6 +156,11 @@ try {
         & (Join-Path $PSScriptRoot 'sign-files.ps1') -VerifyOnly -Thumbprint $SigningThumbprint -Path @(
             $installerPath, $uninstaller, (Join-Path $install 'Bunyi.App.exe'),
             (Join-Path $install 'Bunyi.App.dll'), (Join-Path $install 'Bunyi.Core.dll'))
+        $installedBinaries = @(Get-ChildItem -LiteralPath $install -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.dll' } |
+            Sort-Object FullName |
+            Select-Object -ExpandProperty FullName)
+        & (Join-Path $PSScriptRoot 'sign-files.ps1') -VerifyOnly -AllowAnyTrustedPublisher -Path $installedBinaries
     }
     $guard = [Threading.Mutex]::new($false, 'Local\Bunyi.Desktop.Running')
     try {

@@ -1435,10 +1435,17 @@ a portable archive; macOS retains its MLX runtime.
   are separate work. Direct downloads have SHA-256 sidecars, computed after signing.
 - Windows release builds use Certum Authenticode signing with SHA-256 and an
   RFC 3161 timestamp: desktop `Bunyi.App.exe`, `Bunyi.App.dll`, `Bunyi.Core.dll`;
-  CLI `bunyi.exe`, `bunyi.dll`, `Bunyi.Core.dll`; and setup/uninstall executables,
-  for both CPU and CUDA. Verify trust, the expected certificate and timestamp
-  before publishing; missing credentials or failed signing must stop the release.
-  Third-party binaries retain their existing signatures. PR/local builds may
+  CLI `bunyi.exe`, `bunyi.dll`, `Bunyi.Core.dll`; setup/uninstall executables;
+  and every shipped `.exe` and `.dll` dependency that lacks a valid, trusted,
+  timestamped Authenticode signature (including upstream-unsigned third-party
+  assemblies/natives and managed dependencies whose upstream signatures were
+  stripped by ReadyToRun compilation), for both CPU and CUDA. Verify before
+  publishing that Bunyi's own binaries, installers and uninstallers carry the
+  expected certificate and timestamp and that every `.exe` and `.dll` in the
+  installed and portable Windows payloads has a valid, trusted, timestamped
+  signature; missing credentials or failed signing must stop the release.
+  Third-party and runtime binaries that already carry a valid, trusted,
+  timestamped signature retain their existing signatures. PR/local builds may
   remain unsigned. Existing unsigned releases are not retroactively changed;
   SmartScreen may still warn on new signed downloads. Store MSIX submission
   remains separate and unsigned. macOS retains Developer ID signing/notarization;

@@ -135,6 +135,34 @@ jobs:
           $rid = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
           ./packaging/test-defaults.ps1 -Path "artifacts/$rid"
 
+      - name: Verify Windows signing helper
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Upstream-signed runtime/native DLLs must pass trusted-publisher verification.
+          ./packaging/windows/sign-files.ps1 -VerifyOnly -AllowAnyTrustedPublisher -Path @(
+            'artifacts/win-x64/coreclr.dll',
+            'artifacts/win-x64/onnxruntime.dll',
+            'artifacts/win-x64/av_libglesv2.dll'
+          )
+          # Unsigned dependencies (such as Avalonia.Skia.dll in an unsigned PR build) must be rejected.
+          $rejected = $false
+          try {
+            ./packaging/windows/sign-files.ps1 -VerifyOnly -AllowAnyTrustedPublisher -Path 'artifacts/win-x64/Avalonia.Skia.dll'
+          } catch {
+            $rejected = $true
+          }
+          if (-not $rejected) { throw 'sign-files.ps1 failed to reject unsigned Avalonia.Skia.dll.' }
+          # -AllowAnyTrustedPublisher must be rejected without -VerifyOnly.
+          $invalidComboRejected = $false
+          try {
+            ./packaging/windows/sign-files.ps1 -AllowAnyTrustedPublisher -Path 'artifacts/win-x64/coreclr.dll'
+          } catch {
+            $invalidComboRejected = $true
+          }
+          if (-not $invalidComboRejected) { throw 'sign-files.ps1 allowed -AllowAnyTrustedPublisher without -VerifyOnly.' }
+
       - name: Package Windows MSIX
         if: runner.os == 'Windows'
         shell: pwsh

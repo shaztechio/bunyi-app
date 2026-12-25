@@ -239,8 +239,11 @@ See [`packaging/README.md`](packaging/README.md) for build and validation comman
 Desktop metadata and icons come from the Windows Store manifest/listing assets.
 
 - **Windows release signing uses Certum SimplySign.** The dedicated release
-  job signs and timestamps Bunyi's desktop/CLI EXE and DLL files plus setup and
-  uninstall, for CPU and CUDA. Signature failure blocks publication. PR/local
+  job signs and timestamps Bunyi's desktop/CLI EXE and DLL files, any shipped
+  `.exe`/`.dll` dependency lacking a valid timestamped signature (such as
+  unsigned third-party binaries or ReadyToRun-compiled assemblies), plus setup
+  and uninstall, for CPU and CUDA, while preserving already-signed runtime and
+  third-party binaries. Signature failure blocks publication. PR/local
   builds and Linux packages remain unsigned. Existing downloads are unchanged;
   update the site's notice only when the first signed release is published.
   See [`packaging/README.md`](packaging/README.md) for the three Actions secrets

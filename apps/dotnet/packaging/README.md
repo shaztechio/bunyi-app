@@ -74,11 +74,14 @@ there are no wildcard user-data deletions or model-download steps.
 The release workflow signs Windows downloads using Certum SimplySign. The
 build jobs upload intermediate payloads; a separate Windows signing job uses
 one authenticated session for CPU and CUDA. It signs the desktop and CLI's
-own EXE/DLL files, builds signed setup/uninstall executables, checks the
-installed signatures, and verifies the binaries again after ZIP extraction.
-Checksums describe the final signed files. A signing failure stops publication;
-unsigned intermediate artifacts are never included in a release. Existing
-unsigned releases are unchanged. MSIX/Store submission stays separate.
+own EXE/DLL files plus every shipped `.exe`/`.dll` dependency that lacks a
+valid, trusted, timestamped Authenticode signature (while preserving existing
+valid upstream signatures such as Microsoft/.NET/ONNX/VC++ and Avalonia's
+signed native library), builds signed setup/uninstall executables, checks all
+installed binary signatures, and verifies all binaries again after ZIP
+extraction. Checksums describe the final signed files. A signing failure stops
+publication; unsigned intermediate artifacts are never included in a release.
+Existing unsigned releases are unchanged. MSIX/Store submission stays separate.
 
 Configure these Actions secrets on the repository (or a protected signing
 environment if an `environment:` gate is added to the signing job):
@@ -108,12 +111,15 @@ cutting the first signed release; SmartScreen can still warn on new downloads.
 For local signing with SimplySign connected, `windows/sign-files.ps1 -Path ...`
 uses `CERTUM_KEY_ID` and discovers the Windows SDK x64 SignTool; set
 `BUNYI_SIGNTOOL` to override its location. `-VerifyOnly` requires a valid trusted
-signature from that exact certificate and a trusted timestamp. For an installer,
-sign `Bunyi.App.exe`, `Bunyi.App.dll` and `Bunyi.Core.dll` first, then pass
-`-SigningCommand` to `build-installer.ps1` with an Inno-compatible command
-containing `$f`. The release packaging script supplies this command and signs
-both setup and uninstall. Run `package-signed-release.ps1` only on a disposable
-Windows runner: it includes installation/uninstallation tests.
+signature from that exact certificate and a trusted timestamp; add
+`-AllowAnyTrustedPublisher` with `-VerifyOnly` to verify third-party/runtime
+binaries that retain their own trusted, timestamped signatures. For an installer,
+sign Bunyi's binaries and any unsigned `.exe`/`.dll` dependencies in the publish
+folder first, then pass `-SigningCommand` to `build-installer.ps1` with an
+Inno-compatible command containing `$f`. The release packaging script supplies
+this command and signs both setup and uninstall. Run `package-signed-release.ps1`
+only on a disposable Windows runner: it includes installation/uninstallation
+tests.
 
 ONNX and Whisper need the Visual C++ CRT and OpenMP runtimes even in a
 self-contained .NET build. Setup and MSIX share `windows/copy-vc-runtime.ps1`

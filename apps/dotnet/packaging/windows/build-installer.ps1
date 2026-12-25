@@ -65,6 +65,11 @@ if ($SigningCommand) {
             throw "Sign the published $file before building a signed installer."
         }
     }
+    $publishBinaries = @(Get-ChildItem -LiteralPath $publish -Recurse -File |
+        Where-Object { $_.Extension -in '.exe', '.dll' } |
+        Sort-Object FullName |
+        Select-Object -ExpandProperty FullName)
+    & (Join-Path $PSScriptRoot 'sign-files.ps1') -VerifyOnly -AllowAnyTrustedPublisher -Path $publishBinaries
 }
 $metadata = Join-Path ([IO.Path]::GetTempPath()) ('bunyi-installer-' + [guid]::NewGuid().ToString('N'))
 if ($metadata.StartsWith($publish.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
