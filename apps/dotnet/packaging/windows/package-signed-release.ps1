@@ -31,14 +31,52 @@ $signScript = Join-Path $PSScriptRoot 'sign-files.ps1'
 $signCommand = 'pwsh.exe -NoProfile -File $q' + $signScript + '$q -Path $f'
 $desktopNames = @('Bunyi.App.exe', 'Bunyi.App.dll', 'Bunyi.Core.dll')
 $cliNames = @('bunyi.exe', 'bunyi.dll', 'Bunyi.Core.dll')
+
+function Get-PayloadBinaries([string]$Root) {
+    $binaries = @(Get-ChildItem -LiteralPath $Root -Recurse -File |
+        Where-Object { $_.Extension -in '.exe', '.dll' } |
+        Sort-Object FullName |
+        Select-Object -ExpandProperty FullName)
+    if (-not $binaries.Count) { throw "No Windows binaries found under: $Root" }
+    return $binaries
+}
+
+# Sign Bunyi's own binaries plus any shipped .exe/.dll lacking a valid,
+# timestamped signature (upstream-unsigned third-party binaries and R2R-compiled
+# dependencies whose upstream signatures were stripped by crossgen2). Already-
+# signed runtime and third-party binaries retain their upstream signatures.
+function Get-FilesToSign([string]$Root, [string[]]$RequiredNames) {
+    $requiredPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($name in $RequiredNames) {
+        $resolved = (Resolve-Path -LiteralPath (Join-Path $Root $name)).Path
+        [void]$requiredPaths.Add($resolved)
+    }
+    $all = Get-PayloadBinaries $Root
+    $toSign = [Collections.Generic.List[string]]::new()
+    foreach ($file in $all) {
+        if ($requiredPaths.Contains($file)) {
+            $toSign.Add($file)
+            continue
+        }
+        $signature = Get-AuthenticodeSignature -LiteralPath $file
+        if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+            $toSign.Add($file)
+        }
+    }
+    $preserved = $all.Count - $toSign.Count
+    Write-Host "Signing $($toSign.Count) binary(ies) under $Root (preserving $preserved already-signed)."
+    return $toSign.ToArray()
+}
+
 foreach ($flavor in @('cpu', 'cuda')) {
     $cuda = $flavor -eq 'cuda'
     $suffix = if ($cuda) { '-cuda' } else { '' }
     $desktop = Join-Path $PublishRoot "$flavor/win-x64"
     $cli = Join-Path $PublishRoot "$flavor/cli-win-x64"
-    $binaries = @($desktopNames | ForEach-Object { Join-Path $desktop $_ }) +
-                @($cliNames | ForEach-Object { Join-Path $cli $_ })
+    $binaries = @(Get-FilesToSign $desktop $desktopNames) + @(Get-FilesToSign $cli $cliNames)
     & $signScript -Path $binaries
+    & $signScript -Path (Get-PayloadBinaries $desktop) -VerifyOnly -AllowAnyTrustedPublisher
+    & $signScript -Path (Get-PayloadBinaries $cli) -VerifyOnly -AllowAnyTrustedPublisher
     & (Join-Path $PSScriptRoot 'build-installer.ps1') -PublishDirectory $desktop `
         -OutputDirectory $OutputDirectory -Version $Version -Cuda:$cuda `
         -CompilerPath $CompilerPath -SigningCommand $signCommand
@@ -57,6 +95,7 @@ foreach ($flavor in @('cpu', 'cuda')) {
         $extracted = Join-Path $PublishRoot "verified/$name"
         Expand-Archive -LiteralPath $archive -DestinationPath $extracted
         & $signScript -Path @($distribution.Files | ForEach-Object { Join-Path $extracted $_ }) -VerifyOnly
+        & $signScript -Path (Get-PayloadBinaries $extracted) -VerifyOnly -AllowAnyTrustedPublisher
         if ($distribution.Cli) {
             & (Join-Path $PSScriptRoot '../test-cli.ps1') -PublishDirectory $extracted
         } else {
